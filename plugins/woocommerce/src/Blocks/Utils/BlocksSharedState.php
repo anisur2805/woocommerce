@@ -73,28 +73,6 @@ class BlocksSharedState {
 	}
 
 	/**
-	 * Check that billing and shipping addresses contain only store-default values (country/state) and empty strings.
-	 *
-	 * @param array $cart_state Hydrated cart response body.
-	 * @return bool True if no personal data is present in addresses.
-	 */
-	private static function has_no_personal_data( array $cart_state ): bool {
-		$default = wc_get_customer_default_location();
-		$allowed = array( '', $default['country'], $default['state'] );
-		foreach ( array( 'billing_address', 'shipping_address' ) as $key ) {
-			if ( ! isset( $cart_state[ $key ] ) ) {
-				continue;
-			}
-			foreach ( (array) $cart_state[ $key ] as $value ) {
-				if ( ! in_array( $value, $allowed, true ) ) {
-					return false;
-				}
-			}
-		}
-		return true;
-	}
-
-	/**
 	 * Load store config (currency, locale, core data) into interactivity config.
 	 *
 	 * @param string $consent_statement The consent statement string.
