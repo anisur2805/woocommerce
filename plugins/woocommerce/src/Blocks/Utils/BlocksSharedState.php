@@ -108,21 +108,22 @@ class BlocksSharedState {
 
 			if ( $cart_exists ) {
 				// Performance note: cache empty cart data for guests (5-minute caching timeframe similar to active user tracking).
-				$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
-				if ( ! $cart_has_contents && $geolocation_inactive && ! ( WC()->session instanceof \WC_Session_Handler && WC()->session->has_session() ) ) {
-					$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
-					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
-					if ( false === $cached_state ) {
-						$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
-						if ( ! empty( $cached_state ) && ! isset( $cached_state['code'] ) ) {
-							wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
+				if ( ! $cart_has_contents ) {
+					$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
+					$has_personal_data    = WC()->session && ( ! ( WC()->session instanceof \WC_Session_Handler ) || WC()->session->has_session() );
+					if ( $geolocation_inactive && ! $has_personal_data ) {
+						$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
+						$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
+						if ( false === $cached_state ) {
+							$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
+							if ( isset( $cached_state['items'] ) ) {
+								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
+							}
 						}
 					}
-					self::$blocks_shared_cart_state = $cached_state;
-				} else {
-					$cart_response                  = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' );
-					self::$blocks_shared_cart_state = $cart_response['body'] ?? array();
 				}
+
+				self::$blocks_shared_cart_state = $cached_state ?? Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
 			} else {
 				self::$blocks_shared_cart_state = array();
 			}
