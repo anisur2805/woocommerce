@@ -124,6 +124,7 @@ class BlocksSharedStateTest extends \WC_Unit_Test_Case {
 	public function test_empty_cart_state_is_cached_for_guests(): void {
 		$hydration_count = 0;
 		$callback        = function ( $response ) use ( &$hydration_count ) {
+			// Hacky approach for testing only: see StoreAPI guidelines for proper extension approaches.
 			$response->set_data( array_merge( $response->get_data(), array( '_probe' => ++$hydration_count ) ) );
 			return $response;
 		};
