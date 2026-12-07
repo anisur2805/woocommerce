@@ -548,7 +548,7 @@ class OrderRefundCreate extends AbstractDomainAbility implements AbilityDefiniti
 	 */
 	private static function find_duplicate( array $recent, string $meta_key, string $fingerprint, int $allowed_id, bool &$allowed_found ): ?\WC_Order_Refund {
 		foreach ( $recent as $refund ) {
-			if ( $refund->get_meta( $meta_key ) !== $fingerprint ) {
+			if ( $refund->get_meta( $meta_key, true, 'edit' ) !== $fingerprint ) {
 				continue;
 			}
 			if ( $refund->get_id() > $allowed_id || self::is_unsettled( $refund ) ) {
@@ -598,7 +598,7 @@ class OrderRefundCreate extends AbstractDomainAbility implements AbilityDefiniti
 		return $refund instanceof \WC_Order_Refund
 			&& $refund->get_parent_id( 'edit' ) === $order->get_id()
 			&& ! self::is_unsettled( $refund )
-			&& ( $refund->get_meta( self::FINGERPRINT_META_KEY ) === $fingerprint || $refund->get_meta( self::RESOLVED_FINGERPRINT_META_KEY ) === $resolved_fingerprint );
+			&& ( $refund->get_meta( self::FINGERPRINT_META_KEY, true, 'edit' ) === $fingerprint || $refund->get_meta( self::RESOLVED_FINGERPRINT_META_KEY, true, 'edit' ) === $resolved_fingerprint );
 	}
 
 	/**
@@ -641,7 +641,7 @@ class OrderRefundCreate extends AbstractDomainAbility implements AbilityDefiniti
 	 * @return bool
 	 */
 	private static function is_unsettled( \WC_Order_Refund $refund ): bool {
-		return 'yes' === $refund->get_meta( self::PAYMENT_REQUESTED_META_KEY ) && ! $refund->get_refunded_payment( 'edit' );
+		return 'yes' === $refund->get_meta( self::PAYMENT_REQUESTED_META_KEY, true, 'edit' ) && ! $refund->get_refunded_payment( 'edit' );
 	}
 
 	/**
