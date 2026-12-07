@@ -117,14 +117,14 @@ class BlocksSharedState {
 						$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
 						// Cart errors and present extensions data are no cacheable (can carry translatable strings, session-based values, configs and more).
 						if ( isset( $cached_state['items'] ) && empty( $cached_state['errors'] ) && empty( array_filter( (array) $cached_state['extensions'] ) ) ) {
-							$cacheable = true;
-							$location  = wc_get_customer_default_location();
-							$expected  = array(
-								'state'   => $location['state'],
-								'country' => $location['country'],
+							$cacheable        = true;
+							$default_location = wc_get_customer_default_location();
+							$empty_address    = array(
+								'state'   => $default_location['state'],
+								'country' => $default_location['country'],
 							);
 							foreach ( array( 'billing_address', 'shipping_address' ) as $key ) {
-								$cacheable = $cacheable && array_filter( (array) ( $cached_state[ $key ] ?? array() ), static fn ( $value ) => '' !== $value ) === $expected;
+								$cacheable = $cacheable && array_filter( (array) ( $cached_state[ $key ] ?? array() ), static fn ( $value ) => '' !== $value ) === $empty_address;
 							}
 							if ( $cacheable ) {
 								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 15 * MINUTE_IN_SECONDS );
