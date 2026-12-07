@@ -130,6 +130,7 @@ class BlocksSharedStateTest extends \WC_Unit_Test_Case {
 
 		add_filter( 'woocommerce_hydration_request_after_callbacks', $callback );
 		try {
+			update_option( 'woocommerce_default_country', 'US:CA' );
 			BlocksSharedState::load_cart_state( $this->consent );
 
 			$cache_key = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
