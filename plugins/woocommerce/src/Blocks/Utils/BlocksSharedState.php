@@ -119,12 +119,12 @@ class BlocksSharedState {
 						if ( isset( $cached_state['items'] ) && empty( $cached_state['errors'] ) && empty( array_filter( (array) $cached_state['extensions'] ) ) ) {
 							$cacheable = true;
 							$location  = wc_get_customer_default_location();
+							$expected  = array(
+								'state'   => $location['state'],
+								'country' => $location['country'],
+							);
 							foreach ( array( 'billing_address', 'shipping_address' ) as $address_key ) {
 								$values    = array_filter( (array) ( $cached_state[ $address_key ] ?? array() ), static fn ( $value ) => '' !== $value );
-								$expected  = array(
-									'state'   => $location['state'],
-									'country' => $location['country'],
-								);
 								$cacheable = $cacheable && $expected === $values;
 							}
 							if ( $cacheable ) {
