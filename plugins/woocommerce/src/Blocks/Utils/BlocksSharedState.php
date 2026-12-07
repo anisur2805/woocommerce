@@ -123,7 +123,7 @@ class BlocksSharedState {
 								$values            = array_filter( (array) ( $cached_state[ $address_key ] ?? array() ), static fn ( $value ) => '' !== $value );
 								$values['state']   = $values['state'] ?? $location['state'];
 								$values['country'] = $values['country'] ?? $location['country'];
-								$cacheable         = $cacheable && $values === array( 'state' => $location['state'], 'country' => $location['country'] );
+								$cacheable         = $cacheable && array( $location['state'], $location['country'] ) === array_values( $values );
 							}
 							if ( $cacheable ) {
 								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 15 * MINUTE_IN_SECONDS );
