@@ -122,8 +122,9 @@ class BlocksSharedStateTest extends \WC_Unit_Test_Case {
 	 * @testdox Empty cart state for guests is cached and reused on the second call.
 	 */
 	public function test_empty_cart_state_is_cached_for_guests(): void {
-		$hydration_count = 0;
-		$callback        = function ( $response ) use ( &$hydration_count ) {
+		$object_cache_status = wp_using_ext_object_cache( true );
+		$hydration_count     = 0;
+		$callback            = function ( $response ) use ( &$hydration_count ) {
 			$response->set_data( array_merge( $response->get_data(), array( '_probe' => ++$hydration_count ) ) );
 			return $response;
 		};
@@ -144,6 +145,7 @@ class BlocksSharedStateTest extends \WC_Unit_Test_Case {
 			$this->assertSame( 1, $hydration_count, 'Hydration should not run on the second call.' );
 		} finally {
 			remove_filter( 'woocommerce_hydration_request_after_callbacks', $callback );
+			wp_using_ext_object_cache( $object_cache_status );
 		}
 	}
 
