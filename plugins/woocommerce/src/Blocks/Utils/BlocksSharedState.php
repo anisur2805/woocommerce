@@ -109,7 +109,7 @@ class BlocksSharedState {
 			if ( $cart_exists ) {
 				// Performance note: cache empty cart data for guests (5-minute caching timeframe similar to active user tracking).
 				$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
-				if ( ! $cart_has_contents && $geolocation_inactive && ! ( WC()->session && WC()->session->has_session() ) ) {
+				if ( ! $cart_has_contents && $geolocation_inactive && ! ( WC()->session instanceof \WC_Session_Handler && WC()->session->has_session() ) ) {
 					$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
 					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
 					if ( false === $cached_state ) {
