@@ -107,7 +107,7 @@ class BlocksSharedState {
 			$cart_has_contents = $cart_exists && ! WC()->cart->is_empty();
 
 			if ( $cart_exists ) {
-				// Performance note: cache empty cart data for guests (5-minute caching timeframe similar to active user tracking).
+				// Performance note: cache empty cart data for guests (15-minute caching timeframe similar to active user tracking).
 				// TBD: woocommerce_update_options_payment_gateways, update_option_woocommerce_default_customer_address, activated_plugin, deactivated_plugin, upgrader_process_complete actions.
 				if ( ! $cart_has_contents && ! is_user_logged_in() ) {
 					$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
@@ -123,7 +123,7 @@ class BlocksSharedState {
 								$cacheable      = $cacheable && ! array_diff( array_values( array_unique( $address_values) ), $allowed_values );
 							}
 							if ( $cacheable ) {
-								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
+								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 15 * MINUTE_IN_SECONDS );
 							}
 						}
 					}
