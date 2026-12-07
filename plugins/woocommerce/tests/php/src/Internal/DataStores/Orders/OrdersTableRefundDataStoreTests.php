@@ -341,6 +341,51 @@ class OrdersTableRefundDataStoreTests extends \WC_Unit_Test_Case {
 	}
 
 	/**
+	 * @testdox Deleting a refund, alone or with its order, deletes its items and their meta.
+	 * @testWith [true, false, false]
+	 *           [true, true, false]
+	 *           [true, false, true]
+	 *           [true, true, true]
+	 *           [false, false, false]
+	 *           [false, false, true]
+	 *
+	 * @param bool $hpos      Whether HPOS is authoritative.
+	 * @param bool $sync      Whether HPOS and posts storage sync.
+	 * @param bool $via_order Whether the refund is deleted with its order.
+	 */
+	public function test_refund_deletion_deletes_its_items( bool $hpos, bool $sync, bool $via_order ): void {
+		global $wpdb;
+
+		$sync ? $this->enable_cot_sync() : $this->disable_cot_sync();
+		$this->toggle_cot_authoritative( $hpos );
+		$order          = OrderHelper::create_order();
+		$refund         = wc_create_refund(
+			array(
+				'order_id'   => $order->get_id(),
+				'amount'     => 1,
+				'line_items' => array(
+					array_key_first( $order->get_items() ) => array(
+						'qty'          => 1,
+						'refund_total' => 1,
+					),
+				),
+			)
+		);
+		$refund_id      = $refund->get_id();
+		$refund_item_id = array_key_first( $refund->get_items() );
+
+		if ( $via_order ) {
+			$order->delete( true );
+		} else {
+			$refund->delete( true );
+		}
+
+		$this->assertNotNull( $refund_item_id, 'The refund should have had an item.' );
+		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}woocommerce_order_items WHERE order_id = %d", $refund_id ) ) );
+		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}woocommerce_order_itemmeta WHERE order_item_id = %d", $refund_item_id ) ) );
+	}
+
+	/**
 	 * @testdox Deleting an order does not fire woocommerce_order_refund_deleted for its refunds.
 	 * @testWith [true]
 	 *           [false]

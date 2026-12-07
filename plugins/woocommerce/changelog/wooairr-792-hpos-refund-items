@@ -1,0 +1,4 @@
+Significance: patch
+Type: fix
+
+Delete the items of a refund when the refund is deleted with HPOS enabled, instead of leaving them in the database.

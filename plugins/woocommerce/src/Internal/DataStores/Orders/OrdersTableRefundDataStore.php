@@ -83,6 +83,7 @@ class OrdersTableRefundDataStore extends OrdersTableDataStore {
 		wp_cache_delete( $refund_cache_key, 'orders' );
 
 		$this->delete_order_data_from_custom_order_tables( $refund_id );
+		$this->delete_items( $refund );
 		$refund->set_id( 0 );
 
 		$orders_table_is_authoritative = $refund->get_data_store()->get_current_class_name() === self::class;

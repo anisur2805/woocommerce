@@ -5112,6 +5112,203 @@ class ExtensibleAbilitiesTest extends \WC_REST_Unit_Test_Case {
 	}
 
 	/**
+	 * @testdox Should give the syncs each order deleted with the order once, with all its items, and leave out an order that survives.
+	 *
+	 * @dataProvider provider_plugin_deletes
+	 *
+	 * @param bool $hpos          Whether to use the custom orders table.
+	 * @param bool $sync          Whether HPOS and posts storage sync.
+	 * @param bool $with_store    Whether the plugin deletes through the order store, or with wp_delete_post().
+	 * @param bool $other_is_gone Whether the plugin's delete removes the other order.
+	 */
+	public function test_the_syncs_see_an_order_that_a_plugin_deletes_with_the_order( bool $hpos, bool $sync, bool $with_store, bool $other_is_gone ): void {
+		$original = OrderUtil::custom_orders_table_usage_is_enabled();
+		add_filter( 'wc_allow_changing_orders_storage_while_sync_is_pending', '__return_true' );
+		$this->toggle_cot_feature_and_usage( $hpos );
+		$sync ? $this->enable_cot_sync() : $this->disable_cot_sync();
+
+		try {
+			$order  = self::create_order_with_every_item_type();
+			$refund = wc_create_refund(
+				array(
+					'order_id'   => $order->get_id(),
+					'amount'     => 1,
+					'line_items' => array(
+						array_key_first( $order->get_items() ) => array(
+							'qty'          => 1,
+							'refund_total' => 1,
+						),
+					),
+				)
+			);
+			$child  = self::create_order_with_every_item_type();
+			$child->set_parent_id( $order->get_id() );
+			$child->save();
+			$other    = self::create_order_with_every_item_type();
+			$order_id = $order->get_id();
+			$other_id = $other->get_id();
+			$expected = array( $order, $refund );
+			if ( $hpos ) {
+				$expected[] = $child;
+			}
+			if ( $other_is_gone ) {
+				$expected[] = $other;
+			}
+			$expected_items = array();
+			foreach ( $expected as $expected_order ) {
+				$expected_items[ $expected_order->get_id() ] = self::get_item_ids( $expected_order );
+			}
+			$deleted = array();
+			$items   = array();
+			add_action(
+				'woocommerce_delete_order',
+				static function ( $deleted_id ) use ( $order_id, $other_id, $with_store ) {
+					$other = wc_get_order( $other_id );
+					if ( $order_id !== (int) $deleted_id || ! $other ) {
+						return;
+					}
+					if ( $with_store ) {
+						$other->delete( true );
+					} else {
+						wp_delete_post( $other_id, true );
+					}
+				}
+			);
+			$this->register_sync(
+				'order',
+				'test-ext',
+				static function ( array $saved, array $context ) use ( &$deleted, &$items ) {
+					unset( $saved );
+					foreach ( $context['deleted'] as $deleted_order ) {
+						$deleted[]                         = $deleted_order->get_id();
+						$items[ $deleted_order->get_id() ] = self::get_item_ids( $deleted_order );
+					}
+				}
+			);
+			$this->reset_registries();
+			AbilitiesLoader::init_extensions();
+
+			$result = $this->run_ability(
+				'woocommerce/order-delete',
+				array(
+					'id'    => $order_id,
+					'force' => true,
+				)
+			);
+
+			$this->assertSame( 'deleted', $result['status'] );
+			$this->assertSame( $other_is_gone, ! wc_get_order( $other_id ) );
+			$this->assertSame( array_keys( $expected_items ), $deleted );
+			$this->assertSame( $expected_items, $items, 'The syncs should read every item of each deleted order.' );
+		} finally {
+			$this->toggle_cot_feature_and_usage( $original );
+			remove_filter( 'wc_allow_changing_orders_storage_while_sync_is_pending', '__return_true' );
+		}
+	}
+
+	/**
+	 * Order storage, sync, how the plugin deletes the other order, and whether it is gone afterwards.
+	 * Under HPOS, WooCommerce blocks wp_delete_post() while the order is still in the orders table.
+	 *
+	 * @return array<string, array{0: bool, 1: bool, 2: bool, 3: bool}>
+	 */
+	public function provider_plugin_deletes(): array {
+		return array(
+			'posts, order store'                        => array( false, false, true, true ),
+			'posts, wp_delete_post()'                   => array( false, false, false, true ),
+			'HPOS, order store'                         => array( true, false, true, true ),
+			'HPOS with sync, order store'               => array( true, true, true, true ),
+			'HPOS with sync, wp_delete_post() keeps it' => array( true, true, false, false ),
+			'HPOS, wp_delete_post() keeps it'           => array( true, false, false, false ),
+		);
+	}
+
+	/**
+	 * @testdox Should remove the order-delete listeners after a forced delete, also when a plugin throws during it.
+	 * @testWith [false]
+	 *           [true]
+	 *
+	 * @param bool $throws Whether a delete hook throws.
+	 */
+	public function test_a_forced_order_delete_removes_its_listeners( bool $throws ): void {
+		global $wp_filter;
+
+		$order_id = \WC_Helper_Order::create_order()->get_id();
+		if ( $throws ) {
+			add_action(
+				'woocommerce_delete_order',
+				static function () {
+					throw new \RuntimeException( 'A plugin failed.' );
+				}
+			);
+		}
+		$listeners = static fn( string $hook ): array => isset( $wp_filter[ $hook ] ) ? ( $wp_filter[ $hook ]->callbacks[ PHP_INT_MIN ] ?? array() ) : array();
+		$before    = array( $listeners( 'woocommerce_before_delete_order' ), $listeners( 'before_delete_post' ) );
+
+		try {
+			wp_get_ability( 'woocommerce/order-delete' )->execute(
+				array(
+					'id'    => $order_id,
+					'force' => true,
+				)
+			);
+		} catch ( \RuntimeException $e ) {
+			$this->assertTrue( $throws, $e->getMessage() );
+		}
+
+		$this->assertSame( $before, array( $listeners( 'woocommerce_before_delete_order' ), $listeners( 'before_delete_post' ) ) );
+	}
+
+	/**
+	 * Has a line, shipping, fee, tax and coupon item, one of each group.
+	 *
+	 * @return \WC_Order
+	 */
+	private static function create_order_with_every_item_type(): \WC_Order {
+		$order = \WC_Helper_Order::create_order();
+		$fee   = new \WC_Order_Item_Fee();
+		$fee->set_props(
+			array(
+				'name'  => 'Fee',
+				'total' => 1,
+			)
+		);
+		$tax = new \WC_Order_Item_Tax();
+		$tax->set_props(
+			array(
+				'rate_id'   => 1,
+				'tax_total' => 1,
+			)
+		);
+		$coupon = new \WC_Order_Item_Coupon();
+		$coupon->set_props(
+			array(
+				'code'     => 'test-coupon',
+				'discount' => 1,
+			)
+		);
+		$order->add_item( $fee );
+		$order->add_item( $tax );
+		$order->add_item( $coupon );
+		$order->save();
+
+		return $order;
+	}
+
+	/**
+	 * Sorted, across the five core item groups.
+	 *
+	 * @param \WC_Abstract_Order $order Order.
+	 * @return int[]
+	 */
+	private static function get_item_ids( \WC_Abstract_Order $order ): array {
+		$ids = array_keys( $order->get_items( array( 'line_item', 'tax', 'shipping', 'fee', 'coupon' ) ) );
+		sort( $ids );
+
+		return $ids;
+	}
+
+	/**
 	 * Order storage modes.
 	 *
 	 * @return array<string, array{0: bool}>

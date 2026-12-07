@@ -24,6 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * or trashed order, and a failure rolls everything back. A forced delete
  * also deletes the orders that the order store deletes with it, such as
  * refunds and, with HPOS, subscriptions, so they go through the same checks.
+ * Syncs also get any other order that a plugin deletes at the same time.
  */
 class OrderDelete extends ActionableAbility {
 
@@ -218,12 +219,12 @@ class OrderDelete extends ActionableAbility {
 		}
 
 		if ( $this->force ) {
-			$this->deleted = array_map( static fn( \WC_Abstract_Order $order ) => clone $order, $this->deleting );
+			$this->deleted = array_map( static fn( \WC_Abstract_Order $order ) => self::copy_with_items( $order ), $this->deleting );
 		} else {
 			$this->trashed = array( clone $subject );
 		}
 
-		$deleted = $subject->delete( $this->force );
+		$deleted = $this->force ? $this->delete_recording_other_orders( $subject ) : $subject->delete();
 		$stored  = wc_get_order( $this->order_id );
 
 		if (
@@ -240,6 +241,59 @@ class OrderDelete extends ActionableAbility {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Force delete the order. Orders that a plugin deletes from a delete hook
+	 * skip the validators, but the syncs still get them.
+	 *
+	 * @param \WC_Order $subject Order to delete.
+	 * @return bool Whether the order store deleted the order.
+	 */
+	private function delete_recording_other_orders( \WC_Order $subject ): bool {
+		$known  = array_fill_keys( array_map( static fn( \WC_Abstract_Order $order ) => $order->get_id(), $this->deleted ), null );
+		$before = $known;
+		$record = static function ( $order_id, $order = null ) use ( &$before ): void {
+			unset( $order_id );
+			if ( $order instanceof \WC_Abstract_Order && $order->get_id() > 0 && ! array_key_exists( $order->get_id(), $before ) ) {
+				$before[ $order->get_id() ] = self::copy_with_items( $order );
+			}
+		};
+		// wp_delete_post() on an order post skips the order store hooks.
+		$record_post = static function ( $post_id ) use ( $record, &$before ): void {
+			if ( ! array_key_exists( (int) $post_id, $before ) && in_array( get_post_type( $post_id ), wc_get_order_types(), true ) ) {
+				$record( $post_id, wc_get_order( $post_id ) );
+			}
+		};
+
+		add_action( 'woocommerce_before_delete_order', $record, PHP_INT_MIN, 2 );
+		add_action( 'before_delete_post', $record_post, PHP_INT_MIN );
+		try {
+			$deleted = $subject->delete( true );
+		} finally {
+			remove_action( 'woocommerce_before_delete_order', $record, PHP_INT_MIN );
+			remove_action( 'before_delete_post', $record_post, PHP_INT_MIN );
+		}
+
+		foreach ( array_diff_key( $before, $known ) as $order_id => $order ) {
+			if ( $order instanceof \WC_Abstract_Order && false === wc_get_order( $order_id ) ) {
+				$this->deleted[] = $order;
+			}
+		}
+
+		return (bool) $deleted;
+	}
+
+	/**
+	 * Items load on first use, and the syncs read the copy after the item rows are gone.
+	 *
+	 * @param \WC_Abstract_Order $order Order about to be deleted.
+	 * @return \WC_Abstract_Order
+	 */
+	private static function copy_with_items( \WC_Abstract_Order $order ): \WC_Abstract_Order {
+		$order->get_items( array( 'line_item', 'tax', 'shipping', 'fee', 'coupon' ) );
+
+		return clone $order;
 	}
 
 	/**
