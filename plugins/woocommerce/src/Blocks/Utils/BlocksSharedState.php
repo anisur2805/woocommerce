@@ -110,7 +110,7 @@ class BlocksSharedState {
 				// Performance note: cache empty cart data for guests (15-minute caching timeframe similar to active user tracking).
 				// TBD: woocommerce_update_options_payment_gateways, activated_plugin, deactivated_plugin, upgrader_process_complete actions.
 				$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
-				if ( ! $cart_has_contents && ! is_user_logged_in() && $geolocation_inactive ) {
+				if ( ! $cart_has_contents && $geolocation_inactive && ! is_user_logged_in() ) {
 					$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
 					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
 					if ( false === $cached_state ) {
