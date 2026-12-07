@@ -114,7 +114,7 @@ class BlocksSharedState {
 					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
 					if ( false === $cached_state ) {
 						$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
-						if ( ! empty( $cached_state ) ) {
+						if ( ! empty( $cached_state ) && ! isset( $cached_state['code'] ) ) {
 							wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
 						}
 					}
