@@ -73,6 +73,28 @@ class BlocksSharedState {
 	}
 
 	/**
+	 * Check that billing and shipping addresses contain only store-default values (country/state) and empty strings.
+	 *
+	 * @param array $cart_state Hydrated cart response body.
+	 * @return bool True if no personal data is present in addresses.
+	 */
+	private static function has_no_personal_data( array $cart_state ): bool {
+		$default = wc_get_customer_default_location();
+		$allowed = array( '', $default['country'], $default['state'] );
+		foreach ( array( 'billing_address', 'shipping_address' ) as $key ) {
+			if ( ! isset( $cart_state[ $key ] ) ) {
+				continue;
+			}
+			foreach ( (array) $cart_state[ $key ] as $value ) {
+				if ( ! in_array( $value, $allowed, true ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Load store config (currency, locale, core data) into interactivity config.
 	 *
 	 * @param string $consent_statement The consent statement string.
@@ -108,6 +130,7 @@ class BlocksSharedState {
 
 			if ( $cart_exists ) {
 				// Performance note: cache empty cart data for guests (5-minute caching timeframe similar to active user tracking).
+				// TBD: woocommerce_update_options_payment_gateways, activated_plugin, deactivated_plugin, upgrader_process_complete actions.
 				if ( ! $cart_has_contents && ! is_user_logged_in() ) {
 					$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
 					if ( $geolocation_inactive ) {
@@ -115,8 +138,17 @@ class BlocksSharedState {
 						$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
 						if ( false === $cached_state ) {
 							$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
-							if ( isset( $cached_state['items_count'] ) ) {
-								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
+							// Cart errors and present extensions data are no cacheable (can carry translatable strings, session-based values and more).
+							if ( isset( $cached_state['items'] ) && empty( $cached_state['errors'] ) && empty( array_filter( (array) $cached_state['extensions'] ) ) ) {
+								$cacheable      = true;
+								$allowed_values = array_values( wc_get_customer_default_location() );
+								foreach ( array( 'billing_address', 'shipping_address' ) as $key ) {
+									$address_values = array_filter( (array) ( $cached_state[ $key ] ?? array() ), static fn ( $value ) => '' !== $value );
+									$cacheable      = $cacheable && ! array_diff( array_values( array_unique( $address_values) ), $allowed_values );
+								}
+								if ( $cacheable ) {
+									wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
+								}
 							}
 						}
 					}
