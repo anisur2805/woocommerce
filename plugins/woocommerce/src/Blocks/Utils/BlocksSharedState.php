@@ -107,7 +107,7 @@ class BlocksSharedState {
 			$cart_has_contents = $cart_exists && ! WC()->cart->is_empty();
 
 			if ( $cart_exists ) {
-				// Performance note: cache empty cart data for guests (15-minute caching timeframe similar to active user tracking).
+				// Performance note: cache empty cart data for guest users (15-minute caching timeframe similar to active user tracking).
 				// TBD: woocommerce_update_options_payment_gateways, activated_plugin, deactivated_plugin, upgrader_process_complete actions.
 				$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
 				if ( ! $cart_has_contents && $geolocation_inactive && ! is_user_logged_in() ) {
