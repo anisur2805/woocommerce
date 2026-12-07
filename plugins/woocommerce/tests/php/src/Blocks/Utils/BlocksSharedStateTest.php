@@ -119,6 +119,35 @@ class BlocksSharedStateTest extends \WC_Unit_Test_Case {
 	}
 
 	/**
+	 * @testdox Empty cart state for guests is cached and reused on the second call.
+	 */
+	public function test_empty_cart_state_is_cached_for_guests(): void {
+		$hydration_count = 0;
+		$callback        = function ( $response ) use ( &$hydration_count ) {
+			$response->set_data( array_merge( $response->get_data(), array( '_probe' => ++$hydration_count ) ) );
+			return $response;
+		};
+
+		add_filter( 'woocommerce_hydration_request_after_callbacks', $callback );
+		try {
+			BlocksSharedState::load_cart_state( $this->consent );
+
+			$cache_key = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
+			$cached    = wp_cache_get( $cache_key, 'woocommerce' );
+			$this->assertSame( 1, $cached['_probe'] ?? null, 'Cache should contain the hydrated response.' );
+			$this->assertSame( 1, $hydration_count, 'Hydration should run once on the first call.' );
+
+			$this->reset_shared_state();
+
+			BlocksSharedState::load_cart_state( $this->consent );
+			$this->assertSame( 1, $cached['_probe'] ?? null, 'Cache should contain the hydrated response.' );
+			$this->assertSame( 1, $hydration_count, 'Hydration should not run on the second call.' );
+		} finally {
+			remove_filter( 'woocommerce_hydration_request_after_callbacks', $callback );
+		}
+	}
+
+	/**
 	 * @testdox nonOptimisticProperties is empty when a filter is added and then removed.
 	 */
 	public function test_filter_added_then_removed_returns_empty(): void {

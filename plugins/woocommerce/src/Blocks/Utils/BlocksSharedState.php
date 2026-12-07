@@ -7,6 +7,7 @@ namespace Automattic\WooCommerce\Blocks\Utils;
 use InvalidArgumentException;
 use Automattic\WooCommerce\Blocks\Package;
 use Automattic\WooCommerce\Blocks\Domain\Services\Hydration;
+use Automattic\WooCommerce\Enums\DefaultCustomerAddress;
 use Automattic\WooCommerce\Internal\Utilities\CurrencySymbol;
 use Automattic\WooCommerce\Internal\Utilities\PriceSeparators;
 
@@ -104,9 +105,24 @@ class BlocksSharedState {
 		if ( null === self::$blocks_shared_cart_state ) {
 			$cart_exists       = isset( WC()->cart );
 			$cart_has_contents = $cart_exists && ! WC()->cart->is_empty();
+
 			if ( $cart_exists ) {
-				$cart_response                  = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' );
-				self::$blocks_shared_cart_state = $cart_response['body'] ?? array();
+				// Performance note: cache empty cart data for guests (5-minute caching timeframe similar to active user tracking).
+				$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
+				if ( ! $cart_has_contents && $geolocation_inactive && ! is_user_logged_in() ) {
+					$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
+					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
+					if ( false === $cached_state ) {
+						$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
+						if ( ! empty( $cached_state ) ) {
+							wp_cache_set( $cache_key, $cached_state, 'woocommerce', 5 * MINUTE_IN_SECONDS );
+						}
+					}
+					self::$blocks_shared_cart_state = $cached_state;
+				} else {
+					$cart_response                  = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' );
+					self::$blocks_shared_cart_state = $cart_response['body'] ?? array();
+				}
 			} else {
 				self::$blocks_shared_cart_state = array();
 			}
