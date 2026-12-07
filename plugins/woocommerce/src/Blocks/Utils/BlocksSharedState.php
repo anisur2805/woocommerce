@@ -109,12 +109,12 @@ class BlocksSharedState {
 			if ( $cart_exists ) {
 				// Performance note: cache empty cart data for guest users (15-minute caching timeframe similar to active user tracking).
 				$geolocation_inactive = in_array( get_option( 'woocommerce_default_customer_address' ), array( DefaultCustomerAddress::NO_DEFAULT, DefaultCustomerAddress::BASE ), true );
-				if ( ! $cart_has_contents && $geolocation_inactive && ! is_user_logged_in() && wp_using_ext_object_cache() ) {
+				if ( ! $cart_has_contents && $geolocation_inactive && ! is_user_logged_in() ) {
 					$cache_key    = sprintf( 'woocommerce_shared_cart_empty_state_%s_%s', WC_VERSION, get_woocommerce_currency() );
 					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
 					if ( false === $cached_state ) {
 						$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
-						// Cart errors and present extensions data are no cacheable (can carry translatable strings, session-based values, configs and more).
+						// Personal data, cart errors are extensions data (can carry translatable strings, session-based values, configs and more) are no cacheable.
 						if ( isset( $cached_state['items'] ) && empty( $cached_state['errors'] ) && empty( array_filter( (array) $cached_state['extensions'] ) ) ) {
 							$cacheable        = true;
 							$default_location = wc_get_customer_default_location();
