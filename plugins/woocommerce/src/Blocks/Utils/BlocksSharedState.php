@@ -124,7 +124,10 @@ class BlocksSharedState {
 								'country' => $default_location['country'],
 							);
 							foreach ( array( 'billing_address', 'shipping_address' ) as $key ) {
-								$cacheable = $cacheable && array_filter( (array) ( $cached_state[ $key ] ?? array() ), static fn ( $value ) => '' !== $value ) === $default_address;
+								$values            = array_filter( (array) ( $cached_state[ $key ] ?? array() ), static fn ( $value ) => '' !== $value );
+								$values['state']   = $values['state'] ?? $default_location['state'];
+								$values['country'] = $values['country'] ?? $default_location['country'];
+								$cacheable         = $cacheable && $values === $default_address;
 							}
 							if ( $cacheable ) {
 								wp_cache_set( $cache_key, $cached_state, 'woocommerce', 15 * MINUTE_IN_SECONDS );
