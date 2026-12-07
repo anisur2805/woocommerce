@@ -115,7 +115,7 @@ class BlocksSharedState {
 					$cached_state = wp_cache_get( $cache_key, 'woocommerce' );
 					if ( false === $cached_state ) {
 						$cached_state = Package::container()->get( Hydration::class )->get_rest_api_response_data( '/wc/store/v1/cart' )['body'] ?? array();
-						// Cart errors and present extensions data are no cacheable (can carry translatable strings, session-based values and more).
+						// Cart errors and present extensions data are no cacheable (can carry translatable strings, session-based values, configs and more).
 						if ( isset( $cached_state['items'] ) && empty( $cached_state['errors'] ) && empty( array_filter( (array) $cached_state['extensions'] ) ) ) {
 							$cacheable = true;
 							$location  = wc_get_customer_default_location();
