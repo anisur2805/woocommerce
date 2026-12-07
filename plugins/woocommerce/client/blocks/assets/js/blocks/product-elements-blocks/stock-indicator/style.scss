@@ -3,4 +3,11 @@
 	margin-bottom: em($gap-small);
 	display: block;
 	@include font-size(small);
+
+	// "Hide when in stock" hides the block for the picked variation.
+	// In the editor, the block is empty when the product has no label to show.
+	&[hidden],
+	&:empty {
+		display: none;
+	}
 }
