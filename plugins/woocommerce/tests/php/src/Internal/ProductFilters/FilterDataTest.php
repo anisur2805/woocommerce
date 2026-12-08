@@ -124,6 +124,67 @@ class FilterDataTest extends AbstractProductFiltersTest {
 	}
 
 	/**
+	 * @testdox Should count a product priced at a range's end in both ranges, and skip products other picked filters hide.
+	 */
+	public function test_get_price_range_counts(): void {
+		// The catalog has simple products at $10, $20, $30 (out of stock) and $40, and variable products at $50 and $60.
+		$query_vars = array(
+			'post_type' => 'product',
+			'post__in'  => array_map( fn( $product ) => $product->get_id(), $this->products ),
+		);
+		$ranges     = array(
+			array(
+				'min' => 0,
+				'max' => 20,
+			),
+			array(
+				'min' => 20,
+				'max' => 40,
+			),
+			array(
+				'min' => 40,
+				'max' => 0,
+			),
+		);
+
+		$this->assertSame( array( 2, 3, 3 ), $this->sut->get_price_range_counts( $query_vars, $ranges ) );
+
+		$query_vars['filter_stock_status'] = ProductStockStatus::IN_STOCK;
+		$this->assertSame( array( 1, 2, 3 ), $this->sut->get_price_range_counts( $query_vars, $ranges ) );
+	}
+
+	/**
+	 * @testdox Should let another plugin, such as a search service, supply the range counts.
+	 */
+	public function test_get_price_range_counts_can_be_offloaded(): void {
+		$ranges   = array(
+			array(
+				'min' => 0,
+				'max' => 20,
+			),
+			array(
+				'min' => 20,
+				'max' => 0,
+			),
+		);
+		$received = null;
+		$offload  = function ( $results, $filter_type, $query_vars, $extra ) use ( &$received ) {
+			if ( 'price_range' !== $filter_type ) {
+				return $results;
+			}
+			$received = $extra;
+			return array( 7, 9 );
+		};
+		add_filter( 'woocommerce_pre_product_filter_data', $offload, 10, 4 );
+
+		$counts = $this->sut->get_price_range_counts( array( 'post_type' => 'product' ), $ranges );
+
+		remove_filter( 'woocommerce_pre_product_filter_data', $offload, 10 );
+		$this->assertSame( array( 7, 9 ), $counts );
+		$this->assertSame( array( 'ranges' => $ranges ), $received );
+	}
+
+	/**
 	 * @testdox Changing the taxonomy URL map cannot reuse filter-data or product-ID cache entries.
 	 */
 	public function test_taxonomy_param_map_changes_filter_data_cache_keys(): void {
